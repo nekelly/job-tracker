@@ -7,46 +7,57 @@ const newRow = (r = {}) => ({ key: ++keySeq, material_id: null, quantity: '', ..
 
 const UNCATEGORISED = 0;
 
-export default function JobSheet({ jobId, materials, categories, onReport, onClose }) {
+export default function JobSheet({ jobId, username, materials, categories, onReport, onClose }) {
   const [job, setJob] = useState(null);
   const [rows, setRows] = useState([]);
   const [error, setError] = useState('');
   const [state, setState] = useState('saved'); // saved | dirty | saving
   const timer = useRef(null);
-  const latest = useRef([]);
-  const loaded = useRef(false);
+  const latest = useRef([]);   // always the newest rows (state can lag a render behind)
+  const version = useRef(0);   // bumped on every edit, to tell whether a save covered the latest edit
+  const queue = useRef(Promise.resolve()); // saves run one at a time so line ids are known before the next save
 
   useEffect(() => {
-    loaded.current = false;
     api.get(`/api/jobs/${jobId}`).then((j) => {
       setJob(j);
-      const r = j.items.map((i) => newRow({ material_id: i.material_id, quantity: String(i.quantity) }));
-      const init = r.length ? r : [newRow()];
+      const r = j.items.map((i) => newRow({ id: i.id, added_by: i.added_by, material_id: i.material_id, quantity: String(i.quantity) }));
+      const init = r.length ? r : [newRow({ added_by: username })];
       latest.current = init;
       setRows(init);
-      loaded.current = true;
     }).catch((e) => setError(e.message));
     return () => clearTimeout(timer.current);
   }, [jobId]);
 
-  const persist = async () => {
-    const items = latest.current
-      .filter((r) => r.material_id && r.quantity !== '' && Number(r.quantity) >= 0)
-      .map((r) => ({ material_id: r.material_id, quantity: Number(r.quantity) }));
+  const doPersist = async () => {
+    const v = version.current;
+    const sent = latest.current.filter((r) => r.material_id && r.quantity !== '' && Number(r.quantity) >= 0);
+    const items = sent.map((r) => ({ id: r.id, key: r.key, material_id: r.material_id, quantity: Number(r.quantity) }));
     setState('saving');
-    try { await api.put(`/api/jobs/${jobId}/items`, { items }); setState('saved'); setError(''); }
-    catch (e) { setError(e.message); setState('dirty'); }
+    try {
+      const res = await api.put(`/api/jobs/${jobId}/items`, { items });
+      // Remember the ids of newly saved lines; lines that weren't sent have been deleted server-side.
+      const sentKeys = new Set(sent.map((r) => r.key));
+      latest.current = latest.current.map((r) => {
+        if (res.ids[r.key]) return { ...r, id: res.ids[r.key] };
+        return sentKeys.has(r.key) ? r : { ...r, id: undefined };
+      });
+      setRows(latest.current);
+      setError('');
+      setState(version.current === v ? 'saved' : 'dirty');
+    } catch (e) { setError(e.message); setState('dirty'); }
   };
+  const persist = () => (queue.current = queue.current.then(doPersist));
 
   const update = (next) => {
     latest.current = next;
+    version.current += 1;
     setRows(next);
     setState('dirty');
     clearTimeout(timer.current);
     timer.current = setTimeout(persist, 500);
   };
 
-  const setRow = (key, patch) => update(rows.map((r) => (r.key === key ? { ...r, ...patch } : r)));
+  const setRow = (key, patch) => update(latest.current.map((r) => (r.key === key ? { ...r, ...patch } : r)));
 
   const matById = (id) => materials.find((m) => m.id === id);
   const matCat = (m) => (m?.category_id ?? UNCATEGORISED);
@@ -66,10 +77,15 @@ export default function JobSheet({ jobId, materials, categories, onReport, onClo
     ...categories.map((c) => ({ value: c.id, label: c.name })),
     ...(materials.some((m) => matCat(m) === UNCATEGORISED) ? [{ value: UNCATEGORISED, label: 'Uncategorised' }] : []),
   ];
-  const addRow = () => update([...rows, newRow()]);
-  const delRow = (key) => update(rows.filter((r) => r.key !== key));
+  const addRow = () => update([...latest.current, newRow({ added_by: username })]);
+  const delRow = (key) => update(latest.current.filter((r) => r.key !== key));
 
-  const flush = async () => { clearTimeout(timer.current); if (state === 'dirty') await persist(); };
+  // Save anything pending and wait for in-flight saves before leaving the sheet.
+  const flush = async () => {
+    clearTimeout(timer.current);
+    if (state === 'dirty') await persist();
+    await queue.current;
+  };
   const report = async () => { await flush(); onReport(jobId); };
   const close = async () => { await flush(); onClose(); };
 
@@ -105,6 +121,7 @@ export default function JobSheet({ jobId, materials, categories, onReport, onClo
               <th className="w-full">Material</th>
               <th className="min-w-[5rem] sm:min-w-[8rem]">Qty</th>
               <th className="w-12 sm:w-28">Unit</th>
+              <th className="hidden w-28 sm:table-cell">Added by</th>
               <th className="w-10 sm:w-20" />
             </tr>
           </thead>
@@ -118,10 +135,11 @@ export default function JobSheet({ jobId, materials, categories, onReport, onClo
                   <input className="input-cell text-right tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none" type="number" min="0" step="any" value={r.quantity} onChange={(e) => setRow(r.key, { quantity: e.target.value })} />
                 </td>
                 <td className="text-slate-500">{unitOf(r.material_id)}</td>
+                <td className="hidden whitespace-nowrap text-slate-500 sm:table-cell">{r.added_by}</td>
                 <td className="text-right"><button className="btn-xs-danger" onClick={() => delRow(r.key)} aria-label="Delete row"><span className="sm:hidden">✕</span><span className="hidden sm:inline">Delete</span></button></td>
               </tr>
             ))}
-            {rows.length === 0 && <tr><td colSpan={6} className="py-3 text-center text-slate-400">No rows. Click Add.</td></tr>}
+            {rows.length === 0 && <tr><td colSpan={7} className="py-3 text-center text-slate-400">No rows. Click Add.</td></tr>}
           </tbody>
         </table>
         <div className="border-t border-slate-300 bg-slate-50 px-2 py-1.5">

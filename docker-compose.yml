@@ -9,6 +9,9 @@ services:
     environment:
       PORT: "3001"
       DB_FILE: /data/tracker.db
+      # Password for the default "admin" user. Only used the first time, when no users exist yet.
+      # If unset, a random password is generated and printed once in the logs: docker compose logs tracker
+      # ADMIN_PASSWORD: "choose-something-long"
     volumes:
       - tracker-data:/data   # SQLite database persists here
 

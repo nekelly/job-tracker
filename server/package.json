@@ -13,7 +13,7 @@
   "license": "ISC",
   "dependencies": {
     "better-sqlite3": "^11.10.0",
-    "cors": "^2.8.6",
-    "express": "^4.22.3"
+    "express": "^4.22.3",
+    "job-materials-tracker": "file:.."
   }
 }

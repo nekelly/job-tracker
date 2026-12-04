@@ -12,6 +12,7 @@
   "author": "",
   "license": "ISC",
   "dependencies": {
+    "job-materials-tracker": "file:..",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

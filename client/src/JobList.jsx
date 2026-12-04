@@ -34,15 +34,15 @@ export default function JobList({ onNew, onOpen, onReport }) {
       <div className="card overflow-x-auto">
         <table className="sheet">
           <thead>
-            <tr><th className="w-14">Job</th><th>Customer</th><th className="hidden sm:table-cell">Address</th><th className="hidden w-40 sm:table-cell">Started</th><th className="w-24">Status</th><th className="w-52" /></tr>
+            <tr><th className="w-14">Job</th><th>Customer</th><th className="hidden w-40 sm:table-cell">Started</th><th className="hidden sm:table-cell">Added by</th><th className="w-24">Status</th><th className="w-52" /></tr>
           </thead>
           <tbody>
             {shown.map((j) => (
               <tr key={j.id}>
                 <td>#{j.id}</td>
                 <td className="whitespace-nowrap font-medium">{j.customer_name}</td>
-                <td className="hidden max-w-[16rem] truncate text-slate-500 sm:table-cell" title={j.address}>{(j.address || '').replace(/\s*\n\s*/g, ', ')}</td>
                 <td className="hidden whitespace-nowrap sm:table-cell">{startedDate(j.created_at)}</td>
+                <td className="hidden whitespace-nowrap sm:table-cell">{j.created_by}</td>
                 <td className={j.status === 'open' ? 'text-green-700' : 'text-slate-500'}>
                   {j.status === 'open' ? 'In progress' : 'Completed'}
                 </td>

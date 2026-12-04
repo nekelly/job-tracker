@@ -25,7 +25,7 @@ ENV NODE_ENV=production \
     DB_FILE=/data/tracker.db
 WORKDIR /app
 COPY --from=server-deps /build/server/node_modules ./server/node_modules
-COPY server/package.json server/index.js ./server/
+COPY server/package.json server/*.js ./server/
 COPY --from=client-build /build/client/dist ./client/dist
 RUN mkdir -p /data && chown -R node:node /data /app
 USER node
