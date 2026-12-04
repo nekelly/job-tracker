@@ -1,0 +1,16 @@
+services:
+  tracker:
+    build: .
+    image: job-materials-tracker
+    container_name: job-materials-tracker
+    restart: unless-stopped
+    ports:
+      - "3001:3001"   # change the left number to expose on a different host port
+    environment:
+      PORT: "3001"
+      DB_FILE: /data/tracker.db
+    volumes:
+      - tracker-data:/data   # SQLite database persists here
+
+volumes:
+  tracker-data:

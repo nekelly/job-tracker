@@ -1,0 +1,30 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer components {
+  .btn { @apply inline-flex items-center justify-center gap-1 rounded-lg px-3.5 py-2 text-sm font-medium shadow-sm transition focus:outline-none focus:ring-2 focus:ring-amber-400 disabled:opacity-50; }
+  .btn-primary { @apply btn bg-amber-500 text-slate-900 hover:bg-amber-400; }
+  .btn-secondary { @apply btn border border-slate-300 bg-white text-slate-700 hover:bg-slate-100; }
+  .btn-danger { @apply btn bg-white border border-red-200 text-red-600 hover:bg-red-50; }
+  .input { @apply w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm shadow-sm focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-200; }
+  .card { @apply rounded-xl border border-slate-200 bg-white shadow-sm; }
+  .th { @apply px-4 py-2.5 text-left text-xs font-semibold uppercase tracking-wide text-slate-500; }
+  .td { @apply px-4 py-2.5 text-sm; }
+  /* Compact spreadsheet-style grid */
+  .sheet { @apply w-full border-collapse text-sm; }
+  .sheet th { @apply border border-slate-300 bg-slate-100 px-2 py-1 text-left text-xs font-semibold uppercase tracking-wide text-slate-600; }
+  .sheet td { @apply border border-slate-200 px-2 py-0.5 leading-tight; }
+  .sheet tbody tr:nth-child(even) { @apply bg-slate-50; }
+  .sheet tbody tr:hover { @apply bg-amber-50; }
+  .sheet td.cell { @apply p-0; }
+  .input-cell { @apply w-full border-0 bg-transparent px-2 py-1 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-inset focus:ring-amber-400; }
+  .btn-xs {@apply rounded border border-slate-300 bg-white px-2 py-0.5 text-xs font-medium text-slate-700 hover:bg-slate-100; }
+  .btn-xs-primary { @apply rounded bg-amber-500 px-2 py-0.5 text-xs font-medium text-slate-900 hover:bg-amber-400; }
+  .btn-xs-danger { @apply rounded border border-red-200 bg-white px-2 py-0.5 text-xs font-medium text-red-600 hover:bg-red-50; }
+}
+
+@media print {
+  header, .no-print { display: none !important; }
+  body { background: white; }
+}
