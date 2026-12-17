@@ -35,6 +35,18 @@ export default function UsersPage({ currentUserId }) {
     } catch (err) { setFormError(err.message); }
   };
 
+  const setRole = async (u, makeAdmin) => {
+    const msg = makeAdmin
+      ? `Make "${u.username}" an administrator? They will be able to manage users, jobs and all reference data.`
+      : `Remove administrator rights from "${u.username}"?`;
+    if (!confirm(msg)) return;
+    try {
+      await api.patch(`/api/users/${u.id}`, { is_admin: makeAdmin });
+      setNotice(`"${u.username}" is now ${makeAdmin ? 'an administrator' : 'a regular user'}.`);
+      load();
+    } catch (err) { setError(err.message); }
+  };
+
   const remove = async (u) => {
     if (!confirm(`Delete user "${u.username}"? They will be signed out and unable to log in.`)) return;
     try { await api.del(`/api/users/${u.id}`); setNotice(`User "${u.username}" deleted.`); load(); }
@@ -57,7 +69,7 @@ export default function UsersPage({ currentUserId }) {
       <div className="card overflow-x-auto">
         <table className="sheet">
           <thead>
-            <tr><th>Username</th><th>Role</th><th className="hidden sm:table-cell">Created</th><th className="w-48" /></tr>
+            <tr><th>Username</th><th>Role</th><th className="hidden sm:table-cell">Created</th><th className="w-72" /></tr>
           </thead>
           <tbody>
             {users.map((u) => (
@@ -67,7 +79,12 @@ export default function UsersPage({ currentUserId }) {
                 <td className="hidden sm:table-cell">{dateOf(u.created_at)}</td>
                 <td className="whitespace-nowrap text-right">
                   <button className="btn-xs mr-1" onClick={() => open({ type: 'reset', user: u })}>Change password</button>
-                  {u.id !== currentUserId && <button className="btn-xs-danger" onClick={() => remove(u)}>Delete</button>}
+                  {u.id !== currentUserId && (
+                    <>
+                      <button className="btn-xs mr-1" onClick={() => setRole(u, !u.is_admin)}>{u.is_admin ? 'Remove admin' : 'Make admin'}</button>
+                      <button className="btn-xs-danger" onClick={() => remove(u)}>Delete</button>
+                    </>
+                  )}
                 </td>
               </tr>
             ))}
