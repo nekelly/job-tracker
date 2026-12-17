@@ -16,7 +16,10 @@ const customerFields = [
 const categoryFields = [
   { key: 'name', label: 'Category', required: true },
 ];
-const SETUP_PAGES = { customers: 'Customers', categories: 'Categories', materials: 'Materials' };
+const unitFields = [
+  { key: 'name', label: 'Unit', required: true, placeholder: 'e.g. roll, box, metre, each' },
+];
+const SETUP_PAGES = { customers: 'Customers', categories: 'Categories', units: 'Units', materials: 'Materials' };
 
 function NewJobDialog({ customers, onCancel, onCreated }) {
   const [cid, setCid] = useState(null);
@@ -46,6 +49,7 @@ function Main({ user, onLogout }) {
   const [customers, setCustomers] = useState([]);
   const [materials, setMaterials] = useState([]);
   const [categories, setCategories] = useState([]);
+  const [units, setUnits] = useState([]);
   const [newJob, setNewJob] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
@@ -56,12 +60,13 @@ function Main({ user, onLogout }) {
   const loadCustomers = () => api.get('/api/customers').then(setCustomers);
   const loadMaterials = () => api.get('/api/materials').then(setMaterials);
   const loadCategories = () => api.get('/api/categories').then(setCategories);
-  useEffect(() => { loadCustomers(); loadMaterials(); loadCategories(); }, []);
+  const loadUnits = () => api.get('/api/units').then(setUnits);
+  useEffect(() => { loadCustomers(); loadMaterials(); loadCategories(); loadUnits(); }, []);
 
   const materialFields = [
-    { key: 'name', label: 'Material', required: true },
     { key: 'category_id', label: 'Category', type: 'select', displayKey: 'category_name', options: categories.map((c) => ({ value: c.id, label: c.name })) },
-    { key: 'unit', label: 'Unit', required: true, placeholder: 'e.g. roll, box, metres, each' },
+    { key: 'name', label: 'Material', required: true },
+    { key: 'unit_id', label: 'Unit', type: 'select', required: true, displayKey: 'unit', options: units.map((u) => ({ value: u.id, label: u.name })) },
   ];
 
   const go = (name) => { setView({ name }); setMenuOpen(false); setAccountOpen(false); };
@@ -133,7 +138,8 @@ function Main({ user, onLogout }) {
         {view.name === 'customers' && <CrudPage title="Customers" noun="customer" endpoint="/api/customers" fields={customerFields} onChanged={loadCustomers} />}
         {view.name === 'users' && user.is_admin && <UsersPage currentUserId={user.id} />}
         {view.name === 'categories' &&<CrudPage title="Categories" noun="category" endpoint="/api/categories" fields={categoryFields} onChanged={() => { loadCategories(); loadMaterials(); }} />}
-        {view.name === 'materials' && <CrudPage title="Materials" noun="material" endpoint="/api/materials" fields={materialFields} onChanged={loadMaterials}
+        {view.name === 'units' && <CrudPage title="Units" noun="unit" endpoint="/api/units" fields={unitFields} onChanged={() => { loadUnits(); loadMaterials(); }} />}
+        {view.name === 'materials' &&<CrudPage title="Materials" noun="material" endpoint="/api/materials" fields={materialFields} defaultSortKey="name" onChanged={loadMaterials}
           groupFilter={{ key: 'category_id', allLabel: 'All categories', options: materialFields.find((f) => f.key === 'category_id').options }} />}
       </main>
       {newJob && <NewJobDialog customers={customers} onCancel={() => setNewJob(false)} onCreated={(id) => { setNewJob(false); setView({ name: 'job', id }); }} />}

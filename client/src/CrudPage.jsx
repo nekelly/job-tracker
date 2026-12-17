@@ -5,7 +5,7 @@ import { ErrorBanner, Field, Modal } from './components.jsx';
 // Generic list + add/edit/delete page.
 // fields: [{ key, label, type?, required?, render? }]
 // groupFilter (optional): { key, allLabel, options: [{value,label}] } adds a dropdown that limits rows to one value of `key`.
-export default function CrudPage({ title, endpoint, fields, noun, onChanged, groupFilter }) {
+export default function CrudPage({ title, endpoint, fields, noun, onChanged, groupFilter, defaultSortKey }) {
   const [group, setGroup] = useState('');
   const [rows, setRows] = useState([]);
   const [editing, setEditing] = useState(null); // null | {} (new) | row
@@ -43,7 +43,7 @@ export default function CrudPage({ title, endpoint, fields, noun, onChanged, gro
     return group === 'none' ? r[groupFilter.key] == null : String(r[groupFilter.key]) === group;
   };
   const [sort, setSort] = useState({ key: null, dir: 'asc' }); // key null = first column
-  const sortKey = sort.key ?? columns[0]?.key;
+  const sortKey = sort.key ?? defaultSortKey ?? columns[0]?.key;
   const sortField = columns.find((fl) => fl.key === sortKey) || columns[0];
   const clickSort = (key) => setSort({ key, dir: key === sortKey && sort.dir === 'asc' ? 'desc' : 'asc' });
   const compare = (a, b) => {
@@ -116,10 +116,11 @@ export default function CrudPage({ title, endpoint, fields, noun, onChanged, gro
                 {fl.type === 'select' ? (
                   <select
                     className="input"
+                    required={fl.required}
                     value={form[fl.key] ?? ''}
                     onChange={(e) => setForm({ ...form, [fl.key]: e.target.value === '' ? null : Number(e.target.value) })}
                   >
-                    <option value="">— None —</option>
+                    <option value="">{fl.required ? 'Select…' : '— None —'}</option>
                     {(fl.options || []).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                   </select>
                 ) : fl.type === 'textarea' ? (
@@ -129,7 +130,7 @@ export default function CrudPage({ title, endpoint, fields, noun, onChanged, gro
                     className="input"
                     type={fl.type || 'text'}
                     required={fl.required}
-                    autoFocus={i === 0}
+                    autoFocus={fl === fields.find((x) => x.type !== 'select')}
                     placeholder={fl.placeholder}
                     value={form[fl.key] ?? ''}
                     onChange={(e) => setForm({ ...form, [fl.key]: e.target.value })}

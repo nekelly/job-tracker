@@ -9,6 +9,8 @@ const db = new Database(process.env.DB_FILE || path.join(__dirname, 'tracker.db'
 db.pragma('journal_mode = WAL');
 db.pragma('foreign_keys = ON');
 
+const freshInstall = !db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='materials'").get();
+
 db.exec(`
 CREATE TABLE IF NOT EXISTS users (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -32,10 +34,14 @@ CREATE TABLE IF NOT EXISTS categories (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   name TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS units (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL UNIQUE COLLATE NOCASE
+);
 CREATE TABLE IF NOT EXISTS materials (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   name TEXT NOT NULL,
-  unit TEXT NOT NULL,
+  unit_id INTEGER REFERENCES units(id),
   category_id INTEGER REFERENCES categories(id)
 );
 CREATE TABLE IF NOT EXISTS jobs (
@@ -57,6 +63,25 @@ CREATE TABLE IF NOT EXISTS job_items (
 // Migration: databases created before categories existed lack materials.category_id
 if (!db.prepare('PRAGMA table_info(materials)').all().some((c) => c.name === 'category_id')) {
   db.exec('ALTER TABLE materials ADD COLUMN category_id INTEGER REFERENCES categories(id)');
+}
+
+// Migration: materials.unit (free text) became materials.unit_id -> units. Existing distinct unit
+// names are copied into the units table so nothing is lost.
+if (db.prepare('PRAGMA table_info(materials)').all().some((c) => c.name === 'unit')) {
+  db.transaction(() => {
+    db.exec(`
+      INSERT OR IGNORE INTO units (name) SELECT DISTINCT TRIM(unit) FROM materials WHERE TRIM(unit) <> '';
+      ALTER TABLE materials ADD COLUMN unit_id INTEGER REFERENCES units(id);
+      UPDATE materials SET unit_id = (SELECT id FROM units WHERE name = TRIM(materials.unit));
+      ALTER TABLE materials DROP COLUMN unit;
+    `);
+  })();
+}
+
+// New installs start with a few common units; after that the list is entirely up to the admin.
+if (freshInstall) {
+  const ins = db.prepare('INSERT OR IGNORE INTO units (name) VALUES (?)');
+  for (const u of ['each', 'metre', 'length', 'roll', 'box', 'pack']) ins.run(u);
 }
 
 // Migration: record which user created each job / added each material line (username text, so history
@@ -315,18 +340,58 @@ app.delete('/api/categories/:id', (req, res) => {
   res.status(204).end();
 });
 
+// ---------- Units ----------
+app.get('/api/units', (_req, res) => {
+  res.json(db.prepare('SELECT * FROM units ORDER BY name COLLATE NOCASE').all());
+});
+
+function unitBody(req, res) {
+  const b = { name: str(req.body.name) };
+  if (!b.name) { bad(res, 'Name is required'); return null; }
+  return b;
+}
+
+const unitTaken = (name, exceptId = 0) =>
+  !!db.prepare('SELECT 1 FROM units WHERE name = ? AND id != ?').get(name, exceptId);
+
+app.post('/api/units', (req, res) => {
+  const b = unitBody(req, res); if (!b) return;
+  if (unitTaken(b.name)) return res.status(409).json({ error: 'That unit already exists' });
+  const r = db.prepare('INSERT INTO units (name) VALUES (@name)').run(b);
+  res.status(201).json(db.prepare('SELECT * FROM units WHERE id=?').get(r.lastInsertRowid));
+});
+
+app.put('/api/units/:id', (req, res) => {
+  const b = unitBody(req, res); if (!b) return;
+  if (unitTaken(b.name, Number(req.params.id))) return res.status(409).json({ error: 'That unit already exists' });
+  const r = db.prepare('UPDATE units SET name=@name WHERE id=@id').run({ ...b, id: req.params.id });
+  if (!r.changes) return notFound(res);
+  res.json(db.prepare('SELECT * FROM units WHERE id=?').get(req.params.id));
+});
+
+app.delete('/api/units/:id', (req, res) => {
+  const used = db.prepare('SELECT COUNT(*) n FROM materials WHERE unit_id=?').get(req.params.id).n;
+  if (used) return res.status(409).json({ error: `Unit is used by ${used} material(s). Change their unit first.` });
+  const r = db.prepare('DELETE FROM units WHERE id=?').run(req.params.id);
+  if (!r.changes) return notFound(res);
+  res.status(204).end();
+});
+
 // ---------- Materials ----------
 const MATERIAL_SELECT = `
-  SELECT m.id, m.name, m.unit, m.category_id, c.name AS category_name
-  FROM materials m LEFT JOIN categories c ON c.id = m.category_id`;
+  SELECT m.id, m.name, m.unit_id, u.name AS unit, m.category_id, c.name AS category_name
+  FROM materials m
+  LEFT JOIN categories c ON c.id = m.category_id
+  LEFT JOIN units u ON u.id = m.unit_id`;
 
 app.get('/api/materials', (_req, res) => {
   res.json(db.prepare(`${MATERIAL_SELECT} ORDER BY m.name COLLATE NOCASE`).all());
 });
 
 function materialBody(req, res) {
-  const b = { name: str(req.body.name), unit: str(req.body.unit), category_id: null };
-  if (!b.name || !b.unit) { bad(res, 'Name and unit are required'); return null; }
+  const b = { name: str(req.body.name), unit_id: Number(req.body.unit_id), category_id: null };
+  if (!b.name) { bad(res, 'Name is required'); return null; }
+  if (!db.prepare('SELECT 1 FROM units WHERE id=?').get(b.unit_id)) { bad(res, 'A valid unit is required'); return null; }
   const cid = req.body.category_id;
   if (cid !== null && cid !== undefined && cid !== '') {
     b.category_id = Number(cid);
@@ -337,13 +402,13 @@ function materialBody(req, res) {
 
 app.post('/api/materials', (req, res) => {
   const b = materialBody(req, res); if (!b) return;
-  const r = db.prepare('INSERT INTO materials (name,unit,category_id) VALUES (@name,@unit,@category_id)').run(b);
+  const r = db.prepare('INSERT INTO materials (name,unit_id,category_id) VALUES (@name,@unit_id,@category_id)').run(b);
   res.status(201).json(db.prepare(`${MATERIAL_SELECT} WHERE m.id=?`).get(r.lastInsertRowid));
 });
 
 app.put('/api/materials/:id', (req, res) => {
   const b = materialBody(req, res); if (!b) return;
-  const r = db.prepare('UPDATE materials SET name=@name,unit=@unit,category_id=@category_id WHERE id=@id').run({ ...b, id: req.params.id });
+  const r = db.prepare('UPDATE materials SET name=@name,unit_id=@unit_id,category_id=@category_id WHERE id=@id').run({ ...b, id: req.params.id });
   if (!r.changes) return notFound(res);
   res.json(db.prepare(`${MATERIAL_SELECT} WHERE m.id=?`).get(req.params.id));
 });
@@ -442,8 +507,9 @@ app.get('/api/jobs/:id/report', (req, res) => {
   const job = db.prepare(`${JOB_SELECT} WHERE j.id=?`).get(req.params.id);
   if (!job) return notFound(res);
   job.lines = db.prepare(`
-    SELECT m.id AS material_id, m.name, m.unit, SUM(i.quantity) AS total, COUNT(*) AS entries
+    SELECT m.id AS material_id, m.name, u.name AS unit, SUM(i.quantity) AS total, COUNT(*) AS entries
     FROM job_items i JOIN materials m ON m.id = i.material_id
+    LEFT JOIN units u ON u.id = m.unit_id
     WHERE i.job_id = ? GROUP BY m.id ORDER BY m.name COLLATE NOCASE`).all(req.params.id);
   res.json(job);
 });

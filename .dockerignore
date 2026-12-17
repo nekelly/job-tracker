@@ -1,0 +1,9 @@
+**/node_modules
+client/dist
+*.db
+*.db-*
+.git
+.gitignore
+noel.txt
+Dockerfile
+docker-compose.yml
