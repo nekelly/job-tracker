@@ -55,6 +55,52 @@ export function Combobox({ options, value, onChange, placeholder = 'Search…', 
   );
 }
 
+// Small "Actions ▾" dropdown for table rows. items: [{ label, onClick, danger? }]
+// The menu is position:fixed so it isn't clipped by scrolling table containers.
+export function ActionMenu({ items, label = 'Actions' }) {
+  const [pos, setPos] = useState(null); // null = closed
+  const btn = useRef(null);
+
+  useEffect(() => {
+    if (!pos) return undefined;
+    const close = () => setPos(null);
+    window.addEventListener('scroll', close, true);
+    window.addEventListener('resize', close);
+    return () => { window.removeEventListener('scroll', close, true); window.removeEventListener('resize', close); };
+  }, [pos]);
+
+  const toggle = () => {
+    if (pos) return setPos(null);
+    const r = btn.current.getBoundingClientRect();
+    const height = items.length * 40 + 8;
+    const flip = r.bottom + height + 8 > window.innerHeight && r.top > height;
+    setPos({ right: Math.max(8, window.innerWidth - r.right), ...(flip ? { bottom: window.innerHeight - r.top + 4 } : { top: r.bottom + 4 }) });
+  };
+
+  return (
+    <>
+      <button ref={btn} className="btn-xs" aria-haspopup="menu" aria-expanded={!!pos} onClick={toggle}>{label} ▾</button>
+      {pos && (
+        <>
+          <div className="fixed inset-0 z-30" onClick={() => setPos(null)} />
+          <div role="menu" style={pos} className="fixed z-40 min-w-44 overflow-hidden rounded-lg border border-slate-200 bg-white py-1 text-left shadow-lg">
+            {items.map((it) => (
+              <button
+                key={it.label}
+                role="menuitem"
+                onClick={() => { setPos(null); it.onClick(); }}
+                className={`block w-full px-4 py-2.5 text-left text-sm hover:bg-slate-100 ${it.danger ? 'text-red-600' : 'text-slate-800'}`}
+              >
+                {it.label}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+    </>
+  );
+}
+
 export function Modal({ title, onClose, children }) {
   useEffect(() => {
     const onKey = (e) => e.key === 'Escape' && onClose();

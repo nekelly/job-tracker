@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { api } from './api.js';
-import { ErrorBanner, Field, Modal } from './components.jsx';
+import { ActionMenu, ErrorBanner, Field, Modal } from './components.jsx';
 
 const dateOf = (s) => {
   const d = new Date(String(s).replace(' ', 'T') + 'Z');
@@ -53,6 +53,17 @@ export default function UsersPage({ currentUserId }) {
     catch (err) { setError(err.message); }
   };
 
+  // The default "admin" account always stays an administrator and can't be deleted; you can't change or delete yourself.
+  const actionsFor = (u) => {
+    const isDefaultAdmin = u.username.toLowerCase() === 'admin';
+    const items = [{ label: 'Change password', onClick: () => open({ type: 'reset', user: u }) }];
+    if (u.id !== currentUserId) {
+      if (!(u.is_admin && isDefaultAdmin)) items.push({ label: u.is_admin ? 'Remove admin' : 'Make admin', onClick: () => setRole(u, !u.is_admin) });
+      if (!isDefaultAdmin) items.push({ label: 'Delete user', danger: true, onClick: () => remove(u) });
+    }
+    return items;
+  };
+
   return (
     <div>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
@@ -69,7 +80,7 @@ export default function UsersPage({ currentUserId }) {
       <div className="card overflow-x-auto">
         <table className="sheet">
           <thead>
-            <tr><th>Username</th><th>Role</th><th className="hidden sm:table-cell">Created</th><th className="w-72" /></tr>
+            <tr><th>Username</th><th>Role</th><th className="hidden sm:table-cell">Created</th><th className="w-28" /></tr>
           </thead>
           <tbody>
             {users.map((u) => (
@@ -78,13 +89,7 @@ export default function UsersPage({ currentUserId }) {
                 <td>{u.is_admin ? 'Administrator' : 'User'}</td>
                 <td className="hidden sm:table-cell">{dateOf(u.created_at)}</td>
                 <td className="whitespace-nowrap text-right">
-                  <button className="btn-xs mr-1" onClick={() => open({ type: 'reset', user: u })}>Change password</button>
-                  {u.id !== currentUserId && (
-                    <>
-                      <button className="btn-xs mr-1" onClick={() => setRole(u, !u.is_admin)}>{u.is_admin ? 'Remove admin' : 'Make admin'}</button>
-                      <button className="btn-xs-danger" onClick={() => remove(u)}>Delete</button>
-                    </>
-                  )}
+                  <ActionMenu items={actionsFor(u)} />
                 </td>
               </tr>
             ))}

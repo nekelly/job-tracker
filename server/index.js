@@ -274,21 +274,29 @@ app.put('/api/users/:id/password', requireAdmin, async (req, res) => {
   }
 });
 
+const DEFAULT_ADMIN = 'admin';
+
 // Grant or remove the administrator role. You can't change your own, so at least one admin always remains.
 // Takes effect immediately: roles are looked up on every request.
 app.patch('/api/users/:id', requireAdmin, (req, res) => {
   if (typeof req.body.is_admin !== 'boolean') return bad(res, 'is_admin (true or false) is required');
   if (Number(req.params.id) === req.user.id) return res.status(400).json({ error: 'You cannot change your own role' });
-  const r = db.prepare('UPDATE users SET is_admin = ? WHERE id = ?').run(req.body.is_admin ? 1 : 0, req.params.id);
-  if (!r.changes) return notFound(res);
+  const target = db.prepare('SELECT username FROM users WHERE id = ?').get(req.params.id);
+  if (!target) return notFound(res);
+  if (!req.body.is_admin && target.username.toLowerCase() === DEFAULT_ADMIN) {
+    return res.status(403).json({ error: 'The default "admin" account must remain an administrator' });
+  }
+  db.prepare('UPDATE users SET is_admin = ? WHERE id = ?').run(req.body.is_admin ? 1 : 0, req.params.id);
   const u = db.prepare('SELECT id, username, is_admin, created_at FROM users WHERE id = ?').get(req.params.id);
   res.json({ ...u, is_admin: !!u.is_admin });
 });
 
 app.delete('/api/users/:id', requireAdmin, (req, res) => {
   if (Number(req.params.id) === req.user.id) return res.status(400).json({ error: 'You cannot delete your own account' });
-  const r = db.prepare('DELETE FROM users WHERE id = ?').run(req.params.id);
-  if (!r.changes) return notFound(res);
+  const target = db.prepare('SELECT username FROM users WHERE id = ?').get(req.params.id);
+  if (!target) return notFound(res);
+  if (target.username.toLowerCase() === DEFAULT_ADMIN) return res.status(403).json({ error: 'The default "admin" account cannot be deleted' });
+  db.prepare('DELETE FROM users WHERE id = ?').run(req.params.id);
   res.status(204).end();
 });
 
