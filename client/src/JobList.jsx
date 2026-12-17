@@ -1,12 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { api } from './api.js';
 import { ActionMenu, ErrorBanner } from './components.jsx';
-
-// The DB stores UTC "YYYY-MM-DD HH:MM:SS"; show just the date in the viewer's local time.
-function startedDate(s) {
-  const d = new Date(String(s).replace(' ', 'T') + 'Z');
-  return Number.isNaN(d.getTime()) ? String(s).slice(0, 10) : d.toLocaleDateString();
-}
+import { formatDate } from './dates.js';
 
 export default function JobList({ isAdmin, onNew, onOpen, onReport }) {
   const [jobs, setJobs] = useState([]);
@@ -58,7 +53,7 @@ export default function JobList({ isAdmin, onNew, onOpen, onReport }) {
               <tr key={j.id}>
                 <td>#{j.id}</td>
                 <td className="whitespace-nowrap font-medium">{j.customer_name}</td>
-                <td className="hidden whitespace-nowrap sm:table-cell">{startedDate(j.created_at)}</td>
+                <td className="hidden whitespace-nowrap sm:table-cell">{formatDate(j.created_at)}</td>
                 <td className="hidden whitespace-nowrap sm:table-cell">{j.created_by}</td>
                 <td className={j.status === 'open' ? 'text-green-700' : 'text-slate-500'}>
                   {j.status === 'open' ? 'In progress' : 'Completed'}

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { api } from './api.js';
 import { ErrorBanner } from './components.jsx';
+import { formatDateTime } from './dates.js';
 
 export default function Report({ jobId, onBack }) {
   const [rep, setRep] = useState(null);
@@ -25,7 +26,7 @@ export default function Report({ jobId, onBack }) {
         <div className="mb-4 border-b border-slate-100 pb-4">
           <div className="text-lg font-semibold">{rep.customer_name}</div>
           <div className="text-sm text-slate-500">{rep.address}</div>
-          <div className="text-sm text-slate-500">Job #{rep.id} · started {rep.created_at} UTC</div>
+          <div className="text-sm text-slate-500">Job #{rep.id} · started {formatDateTime(rep.created_at)}</div>
         </div>
         <table className="w-full">
           <thead>

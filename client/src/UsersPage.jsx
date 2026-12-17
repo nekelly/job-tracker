@@ -1,11 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { api } from './api.js';
 import { ActionMenu, ErrorBanner, Field, Modal } from './components.jsx';
-
-const dateOf = (s) => {
-  const d = new Date(String(s).replace(' ', 'T') + 'Z');
-  return Number.isNaN(d.getTime()) ? String(s).slice(0, 10) : d.toLocaleDateString();
-};
+import { formatDate } from './dates.js';
 
 export default function UsersPage({ currentUserId }) {
   const [users, setUsers] = useState([]);
@@ -87,7 +83,7 @@ export default function UsersPage({ currentUserId }) {
               <tr key={u.id}>
                 <td className="font-medium">{u.username}{u.id === currentUserId && <span className="ml-2 text-xs font-normal text-slate-400">(you)</span>}</td>
                 <td>{u.is_admin ? 'Administrator' : 'User'}</td>
-                <td className="hidden sm:table-cell">{dateOf(u.created_at)}</td>
+                <td className="hidden sm:table-cell">{formatDate(u.created_at)}</td>
                 <td className="whitespace-nowrap text-right">
                   <ActionMenu items={actionsFor(u)} />
                 </td>
