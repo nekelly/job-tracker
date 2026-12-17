@@ -128,18 +128,18 @@ function Main({ user, onLogout }) {
         </div>
       </header>
       <main className="mx-auto max-w-5xl px-4 py-6">
-        {view.name === 'jobs' && <JobList onNew={() => { loadCustomers(); setNewJob(true); }} onOpen={(id) => setView({ name: 'job', id })} onReport={(id) => setView({ name: 'report', id, from: 'jobs' })} />}
+        {view.name === 'jobs' && <JobList isAdmin={user.is_admin} onNew={user.is_admin ? () => { loadCustomers(); setNewJob(true); } : undefined} onOpen={(id) => setView({ name: 'job', id })} onReport={(id) => setView({ name: 'report', id, from: 'jobs' })} />}
         {view.name === 'job' && (
-          <JobSheet key={view.id} jobId={view.id} username={user.username} materials={materials} categories={categories}
+          <JobSheet key={view.id} jobId={view.id} username={user.username} isAdmin={user.is_admin} materials={materials} categories={categories}
             onReport={(id) => setView({ name: 'report', id, from: 'job' })}
             onClose={() => setView({ name: 'jobs' })} />
         )}
         {view.name === 'report' && <Report jobId={view.id} onBack={() => setView(view.from === 'job' ? { name: 'job', id: view.id } : { name: 'jobs' })} />}
-        {view.name === 'customers' && <CrudPage title="Customers" noun="customer" endpoint="/api/customers" fields={customerFields} onChanged={loadCustomers} />}
+        {view.name === 'customers' && <CrudPage title="Customers" noun="customer" endpoint="/api/customers" fields={customerFields} readOnly={!user.is_admin} onChanged={loadCustomers} />}
         {view.name === 'users' && user.is_admin && <UsersPage currentUserId={user.id} />}
-        {view.name === 'categories' &&<CrudPage title="Categories" noun="category" endpoint="/api/categories" fields={categoryFields} onChanged={() => { loadCategories(); loadMaterials(); }} />}
-        {view.name === 'units' && <CrudPage title="Units" noun="unit" endpoint="/api/units" fields={unitFields} onChanged={() => { loadUnits(); loadMaterials(); }} />}
-        {view.name === 'materials' &&<CrudPage title="Materials" noun="material" endpoint="/api/materials" fields={materialFields} defaultSortKey="name" onChanged={loadMaterials}
+        {view.name === 'categories' &&<CrudPage title="Categories" noun="category" endpoint="/api/categories" fields={categoryFields} readOnly={!user.is_admin} onChanged={() => { loadCategories(); loadMaterials(); }} />}
+        {view.name === 'units' && <CrudPage title="Units" noun="unit" endpoint="/api/units" fields={unitFields} readOnly={!user.is_admin} onChanged={() => { loadUnits(); loadMaterials(); }} />}
+        {view.name === 'materials' &&<CrudPage title="Materials" noun="material" endpoint="/api/materials" fields={materialFields} defaultSortKey="name" readOnly={!user.is_admin} onChanged={loadMaterials}
           groupFilter={{ key: 'category_id', allLabel: 'All categories', options: materialFields.find((f) => f.key === 'category_id').options }} />}
       </main>
       {newJob && <NewJobDialog customers={customers} onCancel={() => setNewJob(false)} onCreated={(id) => { setNewJob(false); setView({ name: 'job', id }); }} />}

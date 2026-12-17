@@ -201,6 +201,11 @@ app.use('/api', (req, res, next) => {
 const requireAdmin = (req, res, next) =>
   req.user.is_admin ? next() : res.status(403).json({ error: 'Administrator access required' });
 
+// Reference data (customers, categories, units, materials) can be read by any signed-in user,
+// but only administrators may add, change or delete it.
+app.use(['/api/customers', '/api/categories', '/api/units', '/api/materials'], (req, res, next) =>
+  req.method === 'GET' || req.method === 'HEAD' ? next() : requireAdmin(req, res, next));
+
 app.get('/api/me', (req, res) => res.json(publicUser(req.user)));
 
 app.post('/api/logout', (req, res) => {
@@ -436,7 +441,8 @@ app.get('/api/jobs', (req, res) => {
   res.json(rows);
 });
 
-app.post('/api/jobs', (req, res) => {
+// Only administrators create jobs; any user can add materials to an existing job.
+app.post('/api/jobs', requireAdmin, (req, res) => {
   const cid = Number(req.body.customer_id);
   if (!db.prepare('SELECT 1 FROM customers WHERE id=?').get(cid)) return bad(res, 'Valid customer is required');
   const r = db.prepare('INSERT INTO jobs (customer_id, created_by) VALUES (?, ?)').run(cid, req.user.username);
@@ -450,7 +456,7 @@ app.get('/api/jobs/:id', (req, res) => {
   res.json(job);
 });
 
-app.patch('/api/jobs/:id', (req, res) => {
+app.patch('/api/jobs/:id', requireAdmin, (req, res) => {
   const status = req.body.status;
   if (!['open', 'closed'].includes(status)) return bad(res, 'Invalid status');
   const r = db.prepare('UPDATE jobs SET status=? WHERE id=?').run(status, req.params.id);
@@ -458,7 +464,7 @@ app.patch('/api/jobs/:id', (req, res) => {
   res.json(db.prepare(`${JOB_SELECT} WHERE j.id=?`).get(req.params.id));
 });
 
-app.delete('/api/jobs/:id', (req, res) => {
+app.delete('/api/jobs/:id', requireAdmin, (req, res) => {
   const r = db.prepare('DELETE FROM jobs WHERE id=?').run(req.params.id);
   if (!r.changes) return notFound(res);
   res.status(204).end();
@@ -479,6 +485,12 @@ app.put('/api/jobs/:id/items', (req, res) => {
     const id = Number.isInteger(it.id) ? it.id : null;
     const key = it.key === undefined || it.key === null ? null : String(Number(it.key));
     clean.push({ id, key, material_id, quantity });
+  }
+  // Non-admins may add and edit lines but not delete them: every existing line must be present.
+  if (!req.user.is_admin) {
+    const sent = new Set(clean.map((c) => c.id).filter((i) => i !== null));
+    const wouldDelete = db.prepare('SELECT id FROM job_items WHERE job_id=?').all(req.params.id).some((r) => !sent.has(r.id));
+    if (wouldDelete) return res.status(403).json({ error: 'Only administrators can delete job lines' });
   }
   const ids = {};
   try {

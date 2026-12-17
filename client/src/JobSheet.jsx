@@ -7,7 +7,7 @@ const newRow = (r = {}) => ({ key: ++keySeq, material_id: null, quantity: '', ..
 
 const UNCATEGORISED = 0;
 
-export default function JobSheet({ jobId, username, materials, categories, onReport, onClose }) {
+export default function JobSheet({ jobId, username, isAdmin, materials, categories, onReport, onClose }) {
   const [job, setJob] = useState(null);
   const [rows, setRows] = useState([]);
   const [error, setError] = useState('');
@@ -20,7 +20,7 @@ export default function JobSheet({ jobId, username, materials, categories, onRep
   useEffect(() => {
     api.get(`/api/jobs/${jobId}`).then((j) => {
       setJob(j);
-      const r = j.items.map((i) => newRow({ id: i.id, added_by: i.added_by, material_id: i.material_id, quantity: String(i.quantity) }));
+      const r = j.items.map((i) => newRow({ id: i.id, added_by: i.added_by, material_id: i.material_id, quantity: String(i.quantity), saved: { material_id: i.material_id, quantity: i.quantity } }));
       const init = r.length ? r : [newRow({ added_by: username })];
       latest.current = init;
       setRows(init);
@@ -30,17 +30,23 @@ export default function JobSheet({ jobId, username, materials, categories, onRep
 
   const doPersist = async () => {
     const v = version.current;
-    const sent = latest.current.filter((r) => r.material_id && r.quantity !== '' && Number(r.quantity) >= 0);
-    const items = sent.map((r) => ({ id: r.id, key: r.key, material_id: r.material_id, quantity: Number(r.quantity) }));
+    // Complete rows are saved as typed. A saved row that is temporarily incomplete (e.g. quantity being
+    // retyped) is re-sent with its last saved values, so it is never deleted by accident.
+    const items = [];
+    for (const r of latest.current) {
+      if (r.material_id && r.quantity !== '' && Number(r.quantity) >= 0) {
+        items.push({ id: r.id, key: r.key, material_id: r.material_id, quantity: Number(r.quantity) });
+      } else if (r.id && r.saved) {
+        items.push({ id: r.id, key: r.key, ...r.saved });
+      }
+    }
+    const sentByKey = new Map(items.map((i) => [i.key, { material_id: i.material_id, quantity: i.quantity }]));
     setState('saving');
     try {
       const res = await api.put(`/api/jobs/${jobId}/items`, { items });
-      // Remember the ids of newly saved lines; lines that weren't sent have been deleted server-side.
-      const sentKeys = new Set(sent.map((r) => r.key));
-      latest.current = latest.current.map((r) => {
-        if (res.ids[r.key]) return { ...r, id: res.ids[r.key] };
-        return sentKeys.has(r.key) ? r : { ...r, id: undefined };
-      });
+      // Remember ids of newly saved lines and the values now stored for each sent line.
+      latest.current = latest.current.map((r) =>
+        sentByKey.has(r.key) ? { ...r, id: res.ids[r.key] || r.id, saved: sentByKey.get(r.key) } : r);
       setRows(latest.current);
       setError('');
       setState(version.current === v ? 'saved' : 'dirty');
@@ -78,7 +84,9 @@ export default function JobSheet({ jobId, username, materials, categories, onRep
     ...(materials.some((m) => matCat(m) === UNCATEGORISED) ? [{ value: UNCATEGORISED, label: 'Uncategorised' }] : []),
   ];
   const addRow = () => update([...latest.current, newRow({ added_by: username })]);
-  const delRow = (key) => update(latest.current.filter((r) => r.key !== key));
+  // Only administrators can delete saved lines; anyone can discard a row that was never saved.
+  const canDelete = (r) => isAdmin || !r.id;
+  const delRow = (key) => update(latest.current.filter((r) => r.key !== key || !canDelete(r)));
 
   // Save anything pending and wait for in-flight saves before leaving the sheet.
   const flush = async () => {
@@ -136,7 +144,9 @@ export default function JobSheet({ jobId, username, materials, categories, onRep
                 </td>
                 <td className="text-slate-500">{unitOf(r.material_id)}</td>
                 <td className="hidden whitespace-nowrap text-slate-500 sm:table-cell">{r.added_by}</td>
-                <td className="text-right"><button className="btn-xs-danger" onClick={() => delRow(r.key)} aria-label="Delete row"><span className="sm:hidden">✕</span><span className="hidden sm:inline">Delete</span></button></td>
+                <td className="text-right">
+                  {canDelete(r) && <button className="btn-xs-danger" onClick={() => delRow(r.key)} aria-label="Delete row"><span className="sm:hidden">✕</span><span className="hidden sm:inline">Delete</span></button>}
+                </td>
               </tr>
             ))}
             {rows.length === 0 && <tr><td colSpan={7} className="py-3 text-center text-slate-400">No rows. Click Add.</td></tr>}

@@ -5,7 +5,8 @@ import { ErrorBanner, Field, Modal } from './components.jsx';
 // Generic list + add/edit/delete page.
 // fields: [{ key, label, type?, required?, render? }]
 // groupFilter (optional): { key, allLabel, options: [{value,label}] } adds a dropdown that limits rows to one value of `key`.
-export default function CrudPage({ title, endpoint, fields, noun, onChanged, groupFilter, defaultSortKey }) {
+// readOnly: hides add/edit/delete (the server enforces this too).
+export default function CrudPage({ title, endpoint, fields, noun, onChanged, groupFilter, defaultSortKey, readOnly = false }) {
   const [group, setGroup] = useState('');
   const [rows, setRows] = useState([]);
   const [editing, setEditing] = useState(null); // null | {} (new) | row
@@ -69,7 +70,7 @@ export default function CrudPage({ title, endpoint, fields, noun, onChanged, gro
             </select>
           )}
           <input className="input w-40 sm:w-56" placeholder="Filter…" value={filter} onChange={(e) => setFilter(e.target.value)} />
-          <button className="btn-primary" onClick={() => open({})}>+ Add {noun}</button>
+          {!readOnly && <button className="btn-primary" onClick={() => open({})}>+ Add {noun}</button>}
         </div>
       </div>
       <ErrorBanner error={!editing && error} onDismiss={() => setError('')} />
@@ -83,7 +84,7 @@ export default function CrudPage({ title, endpoint, fields, noun, onChanged, gro
                   <span className="ml-1 text-slate-400">{fl.key === sortKey ? (sort.dir === 'asc' ? '▲' : '▼') : ''}</span>
                 </th>
               ))}
-              <th className="w-28" />
+              {!readOnly && <th className="w-28" />}
             </tr>
           </thead>
           <tbody>
@@ -94,14 +95,16 @@ export default function CrudPage({ title, endpoint, fields, noun, onChanged, gro
                   const text = v == null ? '' : String(v).replace(/\s*\n\s*/g, ', ');
                   return <td key={fl.key} className="max-w-[16rem] truncate" title={text}>{text}</td>;
                 })}
-                <td className="whitespace-nowrap text-right">
-                  <button className="btn-xs mr-1" onClick={() => open(r)}>Edit</button>
-                  <button className="btn-xs-danger" onClick={() => remove(r)}>Delete</button>
-                </td>
+                {!readOnly && (
+                  <td className="whitespace-nowrap text-right">
+                    <button className="btn-xs mr-1" onClick={() => open(r)}>Edit</button>
+                    <button className="btn-xs-danger" onClick={() => remove(r)}>Delete</button>
+                  </td>
+                )}
               </tr>
             ))}
             {shown.length === 0 && (
-              <tr><td className="py-3 text-center text-slate-400" colSpan={columns.length + 1}>No {noun}s yet.</td></tr>
+              <tr><td className="py-3 text-center text-slate-400" colSpan={columns.length + (readOnly ? 0 : 1)}>No {noun}s yet.</td></tr>
             )}
           </tbody>
         </table>

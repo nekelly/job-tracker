@@ -8,7 +8,7 @@ function startedDate(s) {
   return Number.isNaN(d.getTime()) ? String(s).slice(0, 10) : d.toLocaleDateString();
 }
 
-export default function JobList({ onNew, onOpen, onReport }) {
+export default function JobList({ isAdmin, onNew, onOpen, onReport }) {
   const [jobs, setJobs] = useState([]);
   const [showClosed, setShowClosed] = useState(false);
   const [error, setError] = useState('');
@@ -27,7 +27,7 @@ export default function JobList({ onNew, onOpen, onReport }) {
           <label className="flex items-center gap-2 text-sm text-slate-600">
             <input type="checkbox" checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} /> Show completed
           </label>
-          <button className="btn-primary" onClick={onNew}>+ Add job</button>
+          {onNew && <button className="btn-primary" onClick={onNew}>+ Add job</button>}
         </div>
       </div>
       <ErrorBanner error={error} onDismiss={() => setError('')} />
@@ -49,10 +49,14 @@ export default function JobList({ onNew, onOpen, onReport }) {
                 <td className="whitespace-nowrap text-right">
                   <button className="btn-xs-primary mr-1" onClick={() => onOpen(j.id)}>Open</button>
                   <button className="btn-xs mr-1" onClick={() => onReport(j.id)}>Report</button>
-                  <button className="btn-xs mr-1" onClick={() => act(() => api.patch(`/api/jobs/${j.id}`, { status: j.status === 'open' ? 'closed' : 'open' }))}>
-                    {j.status === 'open' ? 'Complete' : 'Reopen'}
-                  </button>
-                  <button className="btn-xs-danger" onClick={() => confirm('Delete this job and all its materials?') && act(() => api.del(`/api/jobs/${j.id}`))}>Delete</button>
+                  {isAdmin && (
+                    <>
+                      <button className="btn-xs mr-1" onClick={() => act(() => api.patch(`/api/jobs/${j.id}`, { status: j.status === 'open' ? 'closed' : 'open' }))}>
+                        {j.status === 'open' ? 'Complete' : 'Reopen'}
+                      </button>
+                      <button className="btn-xs-danger" onClick={() => confirm('Delete this job and all its materials?') && act(() => api.del(`/api/jobs/${j.id}`))}>Delete</button>
+                    </>
+                  )}
                 </td>
               </tr>
             ))}
