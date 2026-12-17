@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { api } from './api.js';
-import { ErrorBanner, Field, Modal } from './components.jsx';
+import { ActionMenu, ErrorBanner, Field, Modal } from './components.jsx';
 
 // Generic list + add/edit/delete page.
 // fields: [{ key, label, type?, required?, render? }]
@@ -97,8 +97,10 @@ export default function CrudPage({ title, endpoint, fields, noun, onChanged, gro
                 })}
                 {!readOnly && (
                   <td className="whitespace-nowrap text-right">
-                    <button className="btn-xs mr-1" onClick={() => open(r)}>Edit</button>
-                    <button className="btn-xs-danger" onClick={() => remove(r)}>Delete</button>
+                    <ActionMenu items={[
+                      { label: 'Edit', onClick: () => open(r) },
+                      { label: `Delete ${noun}`, danger: true, onClick: () => remove(r) },
+                    ]} />
                   </td>
                 )}
               </tr>

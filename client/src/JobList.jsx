@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { api } from './api.js';
-import { ErrorBanner } from './components.jsx';
+import { ActionMenu, ErrorBanner } from './components.jsx';
 
 // The DB stores UTC "YYYY-MM-DD HH:MM:SS"; show just the date in the viewer's local time.
 function startedDate(s) {
@@ -19,6 +19,23 @@ export default function JobList({ isAdmin, onNew, onOpen, onReport }) {
   const act = async (fn) => { try { await fn(); await load(); } catch (e) { setError(e.message); } };
   const shown = jobs.filter((j) => showClosed || j.status === 'open');
 
+  // Complete/Reopen and Delete are admin-only (the server enforces this too).
+  const actionsFor = (j) => {
+    const items = [{ label: 'Report', onClick: () => onReport(j.id) }];
+    if (isAdmin) {
+      items.push({
+        label: j.status === 'open' ? 'Complete' : 'Reopen',
+        onClick: () => act(() => api.patch(`/api/jobs/${j.id}`, { status: j.status === 'open' ? 'closed' : 'open' })),
+      });
+      items.push({
+        label: 'Delete job',
+        danger: true,
+        onClick: () => confirm('Delete this job and all its materials?') && act(() => api.del(`/api/jobs/${j.id}`)),
+      });
+    }
+    return items;
+  };
+
   return (
     <div>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
@@ -34,7 +51,7 @@ export default function JobList({ isAdmin, onNew, onOpen, onReport }) {
       <div className="card overflow-x-auto">
         <table className="sheet">
           <thead>
-            <tr><th className="w-14">Job</th><th>Customer</th><th className="hidden w-40 sm:table-cell">Started</th><th className="hidden sm:table-cell">Added by</th><th className="w-24">Status</th><th className="w-52" /></tr>
+            <tr><th className="w-14">Job</th><th>Customer</th><th className="hidden w-40 sm:table-cell">Started</th><th className="hidden sm:table-cell">Added by</th><th className="w-24">Status</th><th className="w-36" /></tr>
           </thead>
           <tbody>
             {shown.map((j) => (
@@ -48,15 +65,7 @@ export default function JobList({ isAdmin, onNew, onOpen, onReport }) {
                 </td>
                 <td className="whitespace-nowrap text-right">
                   <button className="btn-xs-primary mr-1" onClick={() => onOpen(j.id)}>Open</button>
-                  <button className="btn-xs mr-1" onClick={() => onReport(j.id)}>Report</button>
-                  {isAdmin && (
-                    <>
-                      <button className="btn-xs mr-1" onClick={() => act(() => api.patch(`/api/jobs/${j.id}`, { status: j.status === 'open' ? 'closed' : 'open' }))}>
-                        {j.status === 'open' ? 'Complete' : 'Reopen'}
-                      </button>
-                      <button className="btn-xs-danger" onClick={() => confirm('Delete this job and all its materials?') && act(() => api.del(`/api/jobs/${j.id}`))}>Delete</button>
-                    </>
-                  )}
+                  <ActionMenu items={actionsFor(j)} />
                 </td>
               </tr>
             ))}
